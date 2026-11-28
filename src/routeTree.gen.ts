@@ -19,6 +19,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as MbbsRouteImport } from './routes/mbbs'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as PortfolioRouteImport } from './routes/portfolio'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as PulseStudioRouteImport } from './routes/pulse-studio'
 import { Route as ResultControlRouteImport } from './routes/result-control'
 import { Route as SignupRouteImport } from './routes/signup'
@@ -28,6 +29,7 @@ import { Route as TravelRouteImport } from './routes/travel'
 import { Route as TravelMapRouteImport } from './routes/travel-map'
 import { Route as DestinationsIndexRouteImport } from './routes/destinations.index'
 import { Route as DestinationsSlugRouteImport } from './routes/destinations.$slug'
+import { Route as ProfileUserIdRouteImport } from './routes/profile.$userId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -79,6 +81,11 @@ const PortfolioRoute = PortfolioRouteImport.update({
   path: '/portfolio',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PulseStudioRoute = PulseStudioRouteImport.update({
   id: '/pulse-studio',
   path: '/pulse-studio',
@@ -124,6 +131,11 @@ const DestinationsSlugRoute = DestinationsSlugRouteImport.update({
   path: '/destinations/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProfileUserIdRoute = ProfileUserIdRouteImport.update({
+  id: '/$userId',
+  path: '/$userId',
+  getParentRoute: () => ProfileRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -136,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/mbbs': typeof MbbsRoute
   '/notes': typeof NotesRoute
   '/portfolio': typeof PortfolioRoute
+  '/profile': typeof ProfileRouteWithChildren
   '/pulse-studio': typeof PulseStudioRoute
   '/result-control': typeof ResultControlRoute
   '/signup': typeof SignupRoute
@@ -144,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/travel': typeof TravelRoute
   '/travel-map': typeof TravelMapRoute
   '/destinations/$slug': typeof DestinationsSlugRoute
+  '/profile/$userId': typeof ProfileUserIdRoute
   '/destinations/': typeof DestinationsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -157,6 +171,7 @@ export interface FileRoutesByTo {
   '/mbbs': typeof MbbsRoute
   '/notes': typeof NotesRoute
   '/portfolio': typeof PortfolioRoute
+  '/profile': typeof ProfileRouteWithChildren
   '/pulse-studio': typeof PulseStudioRoute
   '/result-control': typeof ResultControlRoute
   '/signup': typeof SignupRoute
@@ -165,6 +180,7 @@ export interface FileRoutesByTo {
   '/travel': typeof TravelRoute
   '/travel-map': typeof TravelMapRoute
   '/destinations/$slug': typeof DestinationsSlugRoute
+  '/profile/$userId': typeof ProfileUserIdRoute
   '/destinations': typeof DestinationsIndexRoute
 }
 export interface FileRoutesById {
@@ -179,6 +195,7 @@ export interface FileRoutesById {
   '/mbbs': typeof MbbsRoute
   '/notes': typeof NotesRoute
   '/portfolio': typeof PortfolioRoute
+  '/profile': typeof ProfileRouteWithChildren
   '/pulse-studio': typeof PulseStudioRoute
   '/result-control': typeof ResultControlRoute
   '/signup': typeof SignupRoute
@@ -187,6 +204,7 @@ export interface FileRoutesById {
   '/travel': typeof TravelRoute
   '/travel-map': typeof TravelMapRoute
   '/destinations/$slug': typeof DestinationsSlugRoute
+  '/profile/$userId': typeof ProfileUserIdRoute
   '/destinations/': typeof DestinationsIndexRoute
 }
 export interface FileRouteTypes {
@@ -202,6 +220,7 @@ export interface FileRouteTypes {
     | '/mbbs'
     | '/notes'
     | '/portfolio'
+    | '/profile'
     | '/pulse-studio'
     | '/result-control'
     | '/signup'
@@ -210,6 +229,7 @@ export interface FileRouteTypes {
     | '/travel'
     | '/travel-map'
     | '/destinations/$slug'
+    | '/profile/$userId'
     | '/destinations/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -223,6 +243,7 @@ export interface FileRouteTypes {
     | '/mbbs'
     | '/notes'
     | '/portfolio'
+    | '/profile'
     | '/pulse-studio'
     | '/result-control'
     | '/signup'
@@ -231,6 +252,7 @@ export interface FileRouteTypes {
     | '/travel'
     | '/travel-map'
     | '/destinations/$slug'
+    | '/profile/$userId'
     | '/destinations'
   id:
     | '__root__'
@@ -244,6 +266,7 @@ export interface FileRouteTypes {
     | '/mbbs'
     | '/notes'
     | '/portfolio'
+    | '/profile'
     | '/pulse-studio'
     | '/result-control'
     | '/signup'
@@ -252,6 +275,7 @@ export interface FileRouteTypes {
     | '/travel'
     | '/travel-map'
     | '/destinations/$slug'
+    | '/profile/$userId'
     | '/destinations/'
   fileRoutesById: FileRoutesById
 }
@@ -266,6 +290,7 @@ export interface RootRouteChildren {
   MbbsRoute: typeof MbbsRoute
   NotesRoute: typeof NotesRoute
   PortfolioRoute: typeof PortfolioRoute
+  ProfileRoute: typeof ProfileRouteWithChildren
   PulseStudioRoute: typeof PulseStudioRoute
   ResultControlRoute: typeof ResultControlRoute
   SignupRoute: typeof SignupRoute
@@ -349,6 +374,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortfolioRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pulse-studio': {
       id: '/pulse-studio'
       path: '/pulse-studio'
@@ -412,8 +444,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DestinationsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/profile/$userId': {
+      id: '/profile/$userId'
+      path: '/$userId'
+      fullPath: '/profile/$userId'
+      preLoaderRoute: typeof ProfileUserIdRouteImport
+      parentRoute: typeof ProfileRoute
+    }
   }
 }
+
+interface ProfileRouteChildren {
+  ProfileUserIdRoute: typeof ProfileUserIdRoute
+}
+
+const ProfileRouteChildren: ProfileRouteChildren = {
+  ProfileUserIdRoute: ProfileUserIdRoute,
+}
+
+const ProfileRouteWithChildren =
+  ProfileRoute._addFileChildren(ProfileRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -426,6 +476,7 @@ const rootRouteChildren: RootRouteChildren = {
   MbbsRoute: MbbsRoute,
   NotesRoute: NotesRoute,
   PortfolioRoute: PortfolioRoute,
+  ProfileRoute: ProfileRouteWithChildren,
   PulseStudioRoute: PulseStudioRoute,
   ResultControlRoute: ResultControlRoute,
   SignupRoute: SignupRoute,

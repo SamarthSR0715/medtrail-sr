@@ -66,12 +66,18 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const pillars = [
+const pillars: Array<{
+  to: string;
+  icon: typeof Trophy;
+  title: string;
+  copy: string;
+  locked?: boolean;
+}> = [
   {
     to: "/championship",
     icon: Trophy,
-    title: "PULSE FINAL",
-    copy: "The Final Showdown of MedTrail Championship Season 1. Live countdown, verified finalist standings, and official championship rewards.",
+    title: "Championship",
+    copy: "Permanent Season 1 MedTrail Championship archive featuring official Top 5 Finale results, Top 10 finalists, rewards, and Hall of Fame.",
   },
   {
     to: "/mbbs",
@@ -151,7 +157,7 @@ function Index() {
                 to="/championship"
                 className="glass inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-transform hover:scale-[1.03]"
               >
-                PULSE FINAL
+                Championship
               </Link>
             </div>
           </Reveal>

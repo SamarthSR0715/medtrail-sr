@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
+  Award,
   Bell,
   ChevronDown,
   Crown,
@@ -166,6 +167,16 @@ export function SiteNav() {
                         </Link>
                       </DropdownMenuItem>
                     )}
+
+                    <DropdownMenuItem asChild>
+                      <Link
+                        to="/profile"
+                        className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs text-foreground hover:bg-secondary transition cursor-pointer"
+                      >
+                        <Award className="size-4 text-amber-400" />
+                        My Profile &amp; Badges
+                      </Link>
+                    </DropdownMenuItem>
 
                     <DropdownMenuItem asChild>
                       <Link
@@ -336,6 +347,21 @@ export function SiteNav() {
                     {notifPermission === "granted" ? "ACTIVE ✓" : "ENABLE NOW"}
                   </span>
                 </button>
+
+                {/* My Profile & Official Badges */}
+                <Link
+                  to="/profile"
+                  onClick={() => setOpen(false)}
+                  className="w-full flex items-center justify-between p-2.5 rounded-2xl bg-slate-900/70 border border-slate-700/60 text-xs font-bold text-slate-200 transition hover:bg-slate-800"
+                >
+                  <span className="flex items-center gap-2">
+                    <Award className="size-4 text-amber-400" />
+                    <span>My Profile &amp; Badges</span>
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    PROFILE
+                  </span>
+                </Link>
 
                 {/* Edit Championship Registration Details */}
                 <button
