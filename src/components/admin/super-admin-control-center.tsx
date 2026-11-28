@@ -42,6 +42,7 @@ import { PulseStudio } from "@/components/admin/pulse-studio";
 import { AdminPanel } from "@/components/trips/admin-panel";
 import { CompetitionSettings } from "@/components/admin/competition-settings";
 import { ResultControl } from "@/components/admin/result-control";
+import { GrandFinaleResultControl } from "@/components/admin/grand-finale-result-control";
 import { OverallLeaderboard } from "@/components/admin/overall-leaderboard";
 import { AntiCheatDashboard } from "@/components/admin/anti-cheat-dashboard";
 import { FinaleFormatBOps } from "@/components/admin/finale-format-b-ops";
@@ -80,7 +81,19 @@ export function SuperAdminControlCenter() {
 
   // Top Section Tab
   const [activeTab, setActiveTab] = useState<
-    "dashboard" | "grand_finale_ops" | "pulse_studio" | "result_control" | "registrations" | "leaderboard" | "overall_leaderboard" | "anti_cheat" | "notifications" | "hall_of_fame" | "trips" | "competition_settings"
+    | "dashboard"
+    | "grand_finale_ops"
+    | "finale_result_control"
+    | "pulse_studio"
+    | "result_control"
+    | "registrations"
+    | "leaderboard"
+    | "overall_leaderboard"
+    | "anti_cheat"
+    | "notifications"
+    | "hall_of_fame"
+    | "trips"
+    | "competition_settings"
   >("dashboard");
 
   // ── 1. Dashboard State ──────────────────────────────────────────────────────
@@ -556,6 +569,7 @@ export function SuperAdminControlCenter() {
           {[
             { id: "dashboard", label: "Dashboard", icon: Sparkles },
             { id: "grand_finale_ops", label: "Grand Finale Ops", icon: Trophy },
+            { id: "finale_result_control", label: "Finale Result Control", icon: Crown },
             { id: "pulse_studio", label: "Pulse Studio", icon: Flame },
             { id: "result_control", label: "Result Control", icon: Trophy },
             { id: "registrations", label: `Registrations (${registrations.length})`, icon: Users },
@@ -989,6 +1003,11 @@ export function SuperAdminControlCenter() {
       {/* ── TAB 3.5: RESULT CONTROL DECK ── */}
       {activeTab === "result_control" && (
         <ResultControl />
+      )}
+
+      {/* ── TAB 3.6: GRAND FINALE RESULT CONTROL DECK ── */}
+      {activeTab === "finale_result_control" && (
+        <GrandFinaleResultControl />
       )}
 
       {/* ── TAB 4: LIVE LEADERBOARD CONTROL ── */}

@@ -817,19 +817,36 @@ export const DEFAULT_HALL_OF_FAME: HallOfFameData = {
 };
 
 export async function fetchHallOfFameRecord(): Promise<HallOfFameData> {
-  const cached = safeGetItem(STORAGE_HOF_KEY) || safeGetItem("medtrail_championship_hof_v1");
-  if (cached) {
-    try {
-      return JSON.parse(cached);
-    } catch {
-      // ignore
+  try {
+    const { data, error } = await (supabase.rpc as any)("get_public_hall_of_fame");
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const top = data[0] as any;
+      return {
+        id: String(top.id || "season_1_grand_finale"),
+        season_id: String(top.season_id || "SEASON_1"),
+        season_title: String(top.season_title || "MedTrail Championship: Season 1"),
+        champion_name: String(top.champion_name || DEFAULT_HALL_OF_FAME.champion_name),
+        college: String(top.college || ""),
+        batch: String(top.batch || ""),
+        trophy_id: String(top.trophy_id || "MT-S1-GF-001"),
+        winner_photo: String(top.winner_photo || ""),
+        status: String(top.status || "Crowned Grand Finale Champion"),
+        final_score: Number(top.final_score || 0),
+        accuracy_pct: Number(top.accuracy_pct || 0),
+        streak_days: Number(top.streak_days || 0),
+        updated_at: String(top.updated_at || top.published_at || new Date().toISOString()),
+      };
     }
+  } catch (err) {
+    console.warn("[SuperAdmin] fetchHallOfFameRecord DB note:", err);
   }
 
   return DEFAULT_HALL_OF_FAME;
 }
 
 export async function updateHallOfFameRecord(updates: {
+  id?: string;
+  season_id?: string;
   champion_name: string;
   college: string;
   trophy_id: string;
@@ -841,37 +858,30 @@ export async function updateHallOfFameRecord(updates: {
   accuracy_pct?: number;
   streak_days?: number;
 }): Promise<HallOfFameData> {
-  const current = await fetchHallOfFameRecord();
-  const merged: HallOfFameData = {
-    ...current,
-    champion_name: updates.champion_name.trim(),
-    college: updates.college.trim(),
-    trophy_id: updates.trophy_id.trim(),
-    season_title: updates.season_title?.trim() || current.season_title,
-    batch: updates.batch?.trim() || current.batch,
-    winner_photo: updates.winner_photo !== undefined ? updates.winner_photo.trim() : current.winner_photo,
-    status: updates.status?.trim() || current.status,
-    final_score: updates.final_score !== undefined ? updates.final_score : current.final_score,
-    accuracy_pct: updates.accuracy_pct !== undefined ? updates.accuracy_pct : current.accuracy_pct,
-    streak_days: updates.streak_days !== undefined ? updates.streak_days : current.streak_days,
-    updated_at: new Date().toISOString(),
-  };
+  const { data, error } = await (supabase.rpc as any)("admin_upsert_hall_of_fame_record", {
+    p_id: updates.id || "season_1_grand_finale",
+    p_season_id: updates.season_id || "SEASON_1",
+    p_season_title: updates.season_title?.trim() || "MedTrail Championship: Season 1",
+    p_competition_name: "MedTrail Championship Season 1",
+    p_achievement: "Grand Finale Champion",
+    p_rank: 1,
+    p_champion_name: updates.champion_name.trim(),
+    p_college: updates.college.trim(),
+    p_batch: updates.batch?.trim() || "",
+    p_trophy_id: updates.trophy_id.trim(),
+    p_winner_photo: updates.winner_photo?.trim() || "",
+    p_status: updates.status?.trim() || "Crowned Grand Finale Champion",
+    p_final_score: updates.final_score ?? 1900,
+    p_accuracy_pct: updates.accuracy_pct ?? 0,
+    p_streak_days: updates.streak_days ?? 0,
+  });
 
-  // Update local storage
-  safeSetItem(STORAGE_HOF_KEY, JSON.stringify(merged));
-  safeSetItem("medtrail_championship_hof_v1", JSON.stringify(merged));
-
-  // Broadcast realtime event so the public championship Hall of Fame updates live!
-  try {
-    const channel = supabase.channel("championship_live_ops_channel");
-    await channel.send({
-      type: "broadcast",
-      event: "hall_of_fame_updated",
-      payload: merged,
-    });
-  } catch {
-    // ignore
+  if (error) {
+    throw new Error(`Database error saving Hall of Fame: ${error.message}`);
+  }
+  if (data && data.success === false) {
+    throw new Error(data.error || "Failed to persist Hall of Fame record.");
   }
 
-  return merged;
+  return fetchHallOfFameRecord();
 }

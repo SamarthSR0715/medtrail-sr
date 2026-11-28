@@ -1423,3 +1423,355 @@ export async function fetchFinaleSetAdmin(
     ...(ov.set.publishedAt ? { published_at: ov.set.publishedAt } : {}),
   };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Grand Finale Season 1 Final Cumulative Publication & Persistent Hall of Fame
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface GrandFinaleFinalStandingRow {
+  rank: number;
+  seatNumber: number;
+  studentName: string;
+  college: string;
+  batch: string;
+  totalScore: number;
+  isWinner: boolean;
+}
+
+export interface GrandFinaleFinalPublication {
+  published: boolean;
+  seasonId: string;
+  seasonLabel: string;
+  competitionTitle: string;
+  sessionsIncluded: number[];
+  sessionCodes?: string[];
+  winnerSeatNumber: number | null;
+  winnerName: string | null;
+  winnerCollege: string | null;
+  winnerBatch: string | null;
+  winnerScore: number | null;
+  publishedAt: string | null;
+  publishedByEmail?: string | null;
+  adjustmentAudit?: Array<Record<string, unknown>>;
+  standings: GrandFinaleFinalStandingRow[];
+}
+
+export interface GrandFinaleSessionAuditItem {
+  sessionNumber: number;
+  finaleCode: string;
+  title: string;
+  previousStatus: string;
+  participantCount: number;
+  submissionCount: number;
+  standingsCount: number;
+  archivedAt: string;
+}
+
+export interface HallOfFameRecordDB {
+  id: string;
+  seasonId: string;
+  seasonTitle: string;
+  competitionName: string;
+  achievement: string;
+  rank: number;
+  championName: string;
+  college: string;
+  batch: string;
+  trophyId: string;
+  winnerPhoto: string;
+  status: string;
+  finalScore: number;
+  accuracyPct: number;
+  streakDays: number;
+  sessionsIncluded: number[];
+  editionYear: number;
+  isPublished: boolean;
+  publishedAt: string | null;
+  publishedByEmail?: string | null;
+  updatedAt: string | null;
+}
+
+export interface GrandFinaleFinalControlState {
+  success: boolean;
+  error?: string;
+  isPublished: boolean;
+  publication: GrandFinaleFinalPublication | null;
+  hallOfFame: HallOfFameRecordDB | null;
+  sessionsAudit: GrandFinaleSessionAuditItem[];
+  roster: Array<FinaleRosterEntry & { accountLinked: boolean }>;
+}
+
+/**
+ * Super Admin-approved final cumulative Top 5 for Season 1 Grand Finale (Sessions 2, 3, 4).
+ */
+export const APPROVED_SEASON_1_FINAL_TOP_5: Array<{
+  rank: number;
+  student_name: string;
+  total_score: number;
+}> = [
+  { rank: 1, student_name: 'Vedant mural', total_score: 1900 },
+  { rank: 2, student_name: 'Siddhi Rote', total_score: 1900 },
+  { rank: 3, student_name: 'Siddhant Sankpal', total_score: 1400 },
+  { rank: 4, student_name: 'Athrva Yashwant', total_score: 900 },
+  { rank: 5, student_name: 'Trigun Repe', total_score: 900 },
+];
+
+function mapFinalStandingRow(item: any): GrandFinaleFinalStandingRow {
+  const rank = Number(item?.rank || 0);
+  return {
+    rank,
+    seatNumber: Number(item?.seat_number || 0),
+    studentName: String(item?.student_name || ''),
+    college: String(item?.college || ''),
+    batch: String(item?.batch || ''),
+    totalScore: Number(item?.total_score || 0),
+    isWinner: Boolean(item?.is_winner ?? rank === 1),
+  };
+}
+
+function mapHallOfFameRow(h: any): HallOfFameRecordDB {
+  return {
+    id: String(h?.id || ''),
+    seasonId: String(h?.season_id || 'SEASON_1'),
+    seasonTitle: String(h?.season_title || 'MedTrail Championship: Season 1'),
+    competitionName: String(h?.competition_name || 'MedTrail Championship Season 1'),
+    achievement: String(h?.achievement || 'Grand Finale Champion'),
+    rank: Number(h?.rank || 1),
+    championName: String(h?.champion_name || ''),
+    college: String(h?.college || ''),
+    batch: String(h?.batch || ''),
+    trophyId: String(h?.trophy_id || 'MT-S1-GF-001'),
+    winnerPhoto: String(h?.winner_photo || ''),
+    status: String(h?.status || 'Crowned Grand Finale Champion'),
+    finalScore: Number(h?.final_score || 0),
+    accuracyPct: Number(h?.accuracy_pct || 0),
+    streakDays: Number(h?.streak_days || 0),
+    sessionsIncluded: Array.isArray(h?.sessions_included)
+      ? h.sessions_included.map((n: any) => Number(n))
+      : [2, 3, 4],
+    editionYear: Number(h?.edition_year || 2026),
+    isPublished: h?.is_published !== false,
+    publishedAt: h?.published_at || null,
+    publishedByEmail: h?.published_by_email || null,
+    updatedAt: h?.updated_at || null,
+  };
+}
+
+export async function fetchFinaleFinalControlState(): Promise<GrandFinaleFinalControlState> {
+  try {
+    const { data, error } = await (supabase.rpc as any)('admin_get_finale_final_control_state');
+    if (error) {
+      return {
+        success: false,
+        error: error.message,
+        isPublished: false,
+        publication: null,
+        hallOfFame: null,
+        sessionsAudit: [],
+        roster: [],
+      };
+    }
+
+    const r = data as any;
+    if (!r?.success) {
+      return {
+        success: false,
+        error: r?.error || 'Could not load Grand Finale Result Control state.',
+        isPublished: false,
+        publication: null,
+        hallOfFame: null,
+        sessionsAudit: [],
+        roster: [],
+      };
+    }
+
+    const pubRaw = r.publication;
+    const publication: GrandFinaleFinalPublication | null = pubRaw
+      ? {
+          published: true,
+          seasonId: String(pubRaw.season_id || 'SEASON_1'),
+          seasonLabel: String(pubRaw.season_label || 'Season 1'),
+          competitionTitle: String(
+            pubRaw.competition_title || 'MedTrail Championship Season 1 — Grand Finale'
+          ),
+          sessionsIncluded: Array.isArray(pubRaw.sessions_included)
+            ? pubRaw.sessions_included.map((n: any) => Number(n))
+            : [2, 3, 4],
+          sessionCodes: Array.isArray(pubRaw.session_codes)
+            ? pubRaw.session_codes.map(String)
+            : [],
+          winnerSeatNumber:
+            typeof pubRaw.winner_seat_number === 'number' ? pubRaw.winner_seat_number : null,
+          winnerName: pubRaw.winner_name ? String(pubRaw.winner_name) : null,
+          winnerCollege: pubRaw.winner_college ? String(pubRaw.winner_college) : null,
+          winnerBatch: pubRaw.winner_batch ? String(pubRaw.winner_batch) : null,
+          winnerScore: typeof pubRaw.winner_score === 'number' ? pubRaw.winner_score : null,
+          publishedAt: pubRaw.published_at || null,
+          publishedByEmail: pubRaw.published_by_email || null,
+          adjustmentAudit: Array.isArray(pubRaw.adjustment_audit) ? pubRaw.adjustment_audit : [],
+          standings: Array.isArray(pubRaw.standings)
+            ? pubRaw.standings.map(mapFinalStandingRow)
+            : [],
+        }
+      : null;
+
+    return {
+      success: true,
+      isPublished: Boolean(r.is_published),
+      publication,
+      hallOfFame: r.hall_of_fame ? mapHallOfFameRow(r.hall_of_fame) : null,
+      sessionsAudit: Array.isArray(r.sessions_audit)
+        ? r.sessions_audit.map((a: any) => ({
+            sessionNumber: Number(a.session_number),
+            finaleCode: String(a.finale_code || ''),
+            title: String(a.title || ''),
+            previousStatus: String(a.previous_status || 'ended'),
+            participantCount: Number(a.participant_count || 0),
+            submissionCount: Number(a.submission_count || 0),
+            standingsCount: Number(a.standings_count || 0),
+            archivedAt: String(a.archived_at || ''),
+          }))
+        : [],
+      roster: Array.isArray(r.roster)
+        ? r.roster.map((row: any) => ({
+            seatNumber: Number(row.seat_number),
+            studentName: String(row.student_name || ''),
+            college: String(row.college || ''),
+            batch: String(row.batch || ''),
+            accountLinked: Boolean(row.account_linked),
+          }))
+        : [],
+    };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Network error loading Grand Finale Result Control.',
+      isPublished: false,
+      publication: null,
+      hallOfFame: null,
+      sessionsAudit: [],
+      roster: [],
+    };
+  }
+}
+
+export async function publishGrandFinaleFinalResultsAtomic(params: {
+  seasonId?: string;
+  standings?: Array<{ rank: number; student_name: string; total_score: number }>;
+  confirmation: string;
+}): Promise<{
+  success: boolean;
+  alreadyPublished?: boolean;
+  winnerName?: string;
+  winnerScore?: number;
+  publishedAt?: string;
+  publishedByEmail?: string;
+  error?: string;
+}> {
+  try {
+    const { data, error } = await (supabase.rpc as any)(
+      'admin_publish_grand_finale_final_results_atomic',
+      {
+        p_season_id: params.seasonId || 'SEASON_1',
+        p_standings: params.standings || APPROVED_SEASON_1_FINAL_TOP_5,
+        p_confirmation: params.confirmation,
+      }
+    );
+
+    if (error) return { success: false, error: error.message };
+    const r = data as any;
+    if (!r?.success) return { success: false, error: r?.error || 'Publication failed.' };
+
+    return {
+      success: true,
+      alreadyPublished: Boolean(r.already_published),
+      ...(r.winner_name ? { winnerName: String(r.winner_name) } : {}),
+      ...(typeof r.winner_score === 'number' ? { winnerScore: r.winner_score } : {}),
+      ...(r.published_at ? { publishedAt: String(r.published_at) } : {}),
+      ...(r.published_by_email ? { publishedByEmail: String(r.published_by_email) } : {}),
+    };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Network error during publication.',
+    };
+  }
+}
+
+export async function getPublicFinaleFinalResults(
+  seasonId: string = 'SEASON_1'
+): Promise<GrandFinaleFinalPublication> {
+  const empty: GrandFinaleFinalPublication = {
+    published: false,
+    seasonId,
+    seasonLabel: 'Season 1',
+    competitionTitle: 'MedTrail Championship Season 1 — Grand Finale',
+    sessionsIncluded: [2, 3, 4],
+    winnerSeatNumber: null,
+    winnerName: null,
+    winnerCollege: null,
+    winnerBatch: null,
+    winnerScore: null,
+    publishedAt: null,
+    standings: [],
+  };
+  try {
+    const { data, error } = await (supabase.rpc as any)('get_public_finale_final_results', {
+      p_season_id: seasonId,
+    });
+    if (error || !data || !data.published) return empty;
+    return {
+      published: true,
+      seasonId: String(data.season_id || seasonId),
+      seasonLabel: String(data.season_label || 'Season 1'),
+      competitionTitle: String(
+        data.competition_title || 'MedTrail Championship Season 1 — Grand Finale'
+      ),
+      sessionsIncluded: Array.isArray(data.sessions_included)
+        ? data.sessions_included.map((n: any) => Number(n))
+        : [2, 3, 4],
+      winnerSeatNumber:
+        typeof data.winner_seat_number === 'number' ? data.winner_seat_number : null,
+      winnerName: data.winner_name ? String(data.winner_name) : null,
+      winnerCollege: data.winner_college ? String(data.winner_college) : null,
+      winnerBatch: data.winner_batch ? String(data.winner_batch) : null,
+      winnerScore: typeof data.winner_score === 'number' ? data.winner_score : null,
+      publishedAt: data.published_at || null,
+      standings: Array.isArray(data.standings)
+        ? data.standings.map(mapFinalStandingRow)
+        : [],
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export async function getPublicHallOfFame(): Promise<HallOfFameRecordDB[]> {
+  try {
+    const { data, error } = await (supabase.rpc as any)('get_public_hall_of_fame');
+    if (error || !Array.isArray(data)) return [];
+    return data.map(mapHallOfFameRow);
+  } catch {
+    return [];
+  }
+}
+
+export function subscribeToFinaleFinalAndHof(onChange: () => void): () => void {
+  const channel = supabase
+    .channel('finale_final_publication_and_hof')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'championship_finale_final_publications' },
+      () => onChange()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'championship_hall_of_fame' },
+      () => onChange()
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}

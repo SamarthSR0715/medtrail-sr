@@ -92,13 +92,18 @@ import {
   DEFAULT_FINALE_CODE,
   FINALE_MAX_SCORE,
   getPublicFinaleArchives,
+  getPublicFinaleFinalResults,
   getPublicFinaleLeaderboard,
   getPublicFinaleRoster,
   getPublicFinaleStatus,
+  getPublicHallOfFame,
+  subscribeToFinaleFinalAndHof,
   subscribeToFinalePublicState,
   type FinaleArchiveEntry,
   type FinaleLeaderboardEntry,
   type FinaleRosterEntry,
+  type GrandFinaleFinalPublication,
+  type HallOfFameRecordDB,
   type PublicFinaleStatus,
 } from "@/lib/finale-service";
 
@@ -218,6 +223,8 @@ function RouteComponent() {
   const [finaleRoster, setFinaleRoster] = useState<FinaleRosterEntry[]>([]);
   const [finaleLeaderboard, setFinaleLeaderboard] = useState<FinaleLeaderboardEntry[]>([]);
   const [finaleArchives, setFinaleArchives] = useState<FinaleArchiveEntry[]>([]);
+  const [finaleFinalResults, setFinaleFinalResults] = useState<GrandFinaleFinalPublication | null>(null);
+  const [hallOfFameRecords, setHallOfFameRecords] = useState<HallOfFameRecordDB[]>([]);
 
   const finalEventTargetUTC = useMemo(() => {
     if (seasonStartUTC && !isNaN(seasonStartUTC.getTime())) {
@@ -410,14 +417,8 @@ function RouteComponent() {
     opensAtIST: "Synchronizing...",
   });
 
-  // Dynamic Hall of Fame (Loaded safely without 404 network queries)
-  const [hallOfFame] = useState<HallOfFameData>(() => {
-    try {
-      const cached = localStorage.getItem("medtrail_hall_of_fame_v1");
-      if (cached) return JSON.parse(cached);
-    } catch {}
-    return DEFAULT_HALL_OF_FAME;
-  });
+  // Authoritative Hall of Fame fallback only while initial DB fetch settles
+  const [hallOfFame] = useState<HallOfFameData>(() => DEFAULT_HALL_OF_FAME);
 
   // Unique identifier for the student (Auth user ID > Email > Guest Persistent Token)
   const getEffectiveStudentId = useCallback(() => {
@@ -635,20 +636,24 @@ function RouteComponent() {
 
     initPulseSettings();
 
-    // Fetch Format B Grand Finale sanitized state, roster, leaderboard & session archives
+    // Fetch Format B Grand Finale sanitized state, roster, leaderboard, session archives, final Top 5 & persistent Hall of Fame
     async function loadFinaleMetadata() {
       try {
-        const [statusRes, rosterRes, lbRes, archiveRes] = await Promise.all([
+        const [statusRes, rosterRes, lbRes, archiveRes, finalPubRes, hofRes] = await Promise.all([
           getPublicFinaleStatus(DEFAULT_FINALE_CODE),
           getPublicFinaleRoster(),
           getPublicFinaleLeaderboard(DEFAULT_FINALE_CODE),
           getPublicFinaleArchives(),
+          getPublicFinaleFinalResults("SEASON_1"),
+          getPublicHallOfFame(),
         ]);
         if (isMounted) {
           setFinalePublicState(statusRes);
           setFinaleRoster(rosterRes);
           setFinaleLeaderboard(lbRes);
           setFinaleArchives(archiveRes);
+          setFinaleFinalResults(finalPubRes);
+          setHallOfFameRecords(hofRes);
         }
       } catch (e) {
         console.warn("[Pulse Final] Format B fetch note:", e);
@@ -657,6 +662,9 @@ function RouteComponent() {
 
     loadFinaleMetadata();
     const unsubFinale = subscribeToFinalePublicState(DEFAULT_FINALE_CODE, () => {
+      loadFinaleMetadata();
+    });
+    const unsubFinalResults = subscribeToFinaleFinalAndHof(() => {
       loadFinaleMetadata();
     });
 
@@ -694,6 +702,7 @@ function RouteComponent() {
     return () => {
       isMounted = false;
       unsubFinale();
+      unsubFinalResults();
       supabase.removeChannel(channel);
     };
   }, [user?.id]);
@@ -2175,6 +2184,110 @@ function RouteComponent() {
             </div>
           </div>
 
+          {/* Official Season 1 Grand Finale Cumulative Final Top 5 & Champion (Published from Supabase) */}
+          {finaleFinalResults?.published && finaleFinalResults.standings.length > 0 && (
+            <div
+              id="finale-final-results"
+              className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-slate-900 via-[#14101d] to-slate-950 border border-amber-500/45 space-y-6 shadow-2xl"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-mono font-bold uppercase tracking-widest">
+                    <Crown className="w-3.5 h-3.5 text-amber-400" />
+                    Official Season 1 Final Results &bull; Sessions {finaleFinalResults.sessionsIncluded.join(", ")}
+                  </div>
+                  <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                    {finaleFinalResults.competitionTitle}
+                  </h3>
+                  {finaleFinalResults.publishedAt && (
+                    <p className="text-xs text-slate-400 font-mono">
+                      Published: {new Date(finaleFinalResults.publishedAt).toLocaleString("en-IN")}
+                    </p>
+                  )}
+                </div>
+                <span className="px-3.5 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold">
+                  FINAL TOP 5 SEALED
+                </span>
+              </div>
+
+              {/* Prominent Rank #1 Winner Spotlight */}
+              {finaleFinalResults.winnerName && (
+                <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-amber-500/5 border border-amber-400/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg shadow-amber-500/10">
+                  <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 to-yellow-300 text-slate-950 flex items-center justify-center shadow-lg shrink-0">
+                      <Crown className="w-7 h-7" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="text-[11px] font-mono font-bold uppercase tracking-widest text-amber-300">
+                        Rank #1 &bull; Grand Finale Champion
+                      </div>
+                      <div className="text-2xl font-black text-white">{finaleFinalResults.winnerName}</div>
+                      {(finaleFinalResults.winnerCollege || finaleFinalResults.winnerBatch) && (
+                        <div className="text-xs text-slate-300">
+                          {finaleFinalResults.winnerCollege}
+                          {finaleFinalResults.winnerBatch ? ` · ${finaleFinalResults.winnerBatch}` : ""}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-left sm:text-right shrink-0">
+                    <div className="text-3xl font-black font-mono text-amber-300">
+                      {(finaleFinalResults.winnerScore ?? 1900).toLocaleString()}
+                    </div>
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-amber-200/80">
+                      Cumulative Points
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Top 5 Standings Table */}
+              <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/60">
+                <table className="w-full text-left text-xs text-slate-300">
+                  <thead className="bg-slate-950 text-slate-400 uppercase font-mono text-[10px] border-b border-slate-800">
+                    <tr>
+                      <th className="py-3 px-4">Rank</th>
+                      <th className="py-3 px-4">Finalist</th>
+                      <th className="py-3 px-4">College</th>
+                      <th className="py-3 px-4 text-right">Total Points</th>
+                      <th className="py-3 px-4 text-right">Distinction</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60">
+                    {finaleFinalResults.standings.map((row) => (
+                      <tr
+                        key={row.rank}
+                        className={row.isWinner ? "bg-amber-500/10" : "hover:bg-slate-900/50 transition"}
+                      >
+                        <td className="py-3.5 px-4 font-mono font-black text-amber-400">#{row.rank}</td>
+                        <td className="py-3.5 px-4 font-bold text-white flex items-center gap-2">
+                          {row.isWinner && <Crown className="w-4 h-4 text-amber-400 shrink-0" />}
+                          <span>{row.studentName}</span>
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-300">{row.college || "Approved Finalist"}</td>
+                        <td className="py-3.5 px-4 text-right font-mono font-black text-emerald-400">
+                          {row.totalScore.toLocaleString()} PTS
+                        </td>
+                        <td className="py-3.5 px-4 text-right">
+                          {row.isWinner ? (
+                            <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-mono text-[10px] font-bold">
+                              GRAND FINALE CHAMPION
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 font-mono text-[10px]">
+                              FINAL TOP 5
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* Approved Finalists Grid (Seats 1–10 exclusively from get_public_finale_roster) */}
           <div className="space-y-4">
             <div className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
@@ -3033,63 +3146,104 @@ function RouteComponent() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Dynamic Champion Card ΓÇö Connected to Super Admin Hall of Fame Manager */}
-            <div className="p-6 rounded-2xl bg-slate-900/80 border border-amber-500/40 space-y-4 relative overflow-hidden shadow-xl backdrop-blur-md">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-amber-400">
-                  {hallOfFame.season_title || "MedTrail Championship: Season 1"}
-                </span>
-                <span className="px-2.5 py-1 rounded-full font-mono text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  Trophy ID: {hallOfFame.trophy_id}
-                </span>
-              </div>
+            {/* Persistent Supabase Hall of Fame Champions */}
+            {(hallOfFameRecords.length > 0 ? hallOfFameRecords : [
+              {
+                id: hallOfFame.id,
+                seasonId: hallOfFame.season_id,
+                seasonTitle: hallOfFame.season_title,
+                competitionName: "MedTrail Championship Season 1",
+                achievement: hallOfFame.status,
+                rank: 1,
+                championName: hallOfFame.champion_name,
+                college: hallOfFame.college,
+                batch: hallOfFame.batch,
+                trophyId: hallOfFame.trophy_id,
+                winnerPhoto: hallOfFame.winner_photo,
+                status: hallOfFame.status,
+                finalScore: hallOfFame.final_score,
+                accuracyPct: hallOfFame.accuracy_pct,
+                streakDays: hallOfFame.streak_days,
+                sessionsIncluded: [2, 3, 4],
+                editionYear: 2026,
+                isPublished: true,
+                publishedAt: null,
+                updatedAt: hallOfFame.updated_at,
+              },
+            ]).map((entry) => (
+              <div
+                key={entry.id}
+                className="p-6 rounded-2xl bg-slate-900/80 border border-amber-500/40 space-y-4 relative overflow-hidden shadow-xl backdrop-blur-md"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-mono font-bold text-amber-400">
+                    {entry.competitionName} &bull; {entry.seasonId} ({entry.editionYear})
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full font-mono text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                    Trophy: {entry.trophyId}
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-4">
-                {hallOfFame.winner_photo ? (
-                  <img
-                    src={hallOfFame.winner_photo}
-                    alt={hallOfFame.champion_name}
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-500 shadow-lg shadow-amber-500/30"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-600 flex items-center justify-center text-slate-950 font-black text-xl shadow-lg shadow-amber-500/30">
-                    {hallOfFame.champion_name.slice(0, 3).toUpperCase()}
+                <div className="flex items-center gap-4">
+                  {entry.winnerPhoto ? (
+                    <img
+                      src={entry.winnerPhoto}
+                      alt={entry.championName}
+                      className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-500 shadow-lg shadow-amber-500/30"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-600 flex items-center justify-center text-slate-950 font-black text-xl shadow-lg shadow-amber-500/30">
+                      {entry.championName.slice(0, 3).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">
+                      Rank #{entry.rank} &bull; {entry.achievement}
+                    </div>
+                    <h4 className="text-xl font-black text-white">{entry.championName}</h4>
+                    <div className="text-xs text-slate-300">
+                      {entry.college}
+                      {entry.batch ? ` · ${entry.batch}` : ""}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+                        <Crown className="w-3 h-3 text-amber-400" />
+                        {entry.achievement}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-mono">
+                        Sessions {entry.sessionsIncluded.join(", ")}
+                      </span>
+                    </div>
                   </div>
-                )}
-                <div className="space-y-1">
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400 font-bold">
-                    Reigning Crown Champion
-                  </div>
-                  <h4 className="text-xl font-black text-white">{hallOfFame.champion_name}</h4>
-                  <div className="text-xs text-slate-300">{hallOfFame.college}</div>
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/20 border border-blue-500/40 text-blue-300 text-xs font-semibold">
-                      <Clock className="w-3 h-3 text-blue-400" />
-                      Status: {hallOfFame.status}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200/90 leading-relaxed">
+                  <strong>Permanent Inscription:</strong> {entry.championName} ({entry.college || "Season 1 Champion"}) recorded as {entry.achievement} with {entry.finalScore.toLocaleString()} cumulative points across Sessions {entry.sessionsIncluded.join(", ")}.
+                  {entry.publishedAt && (
+                    <span className="block text-[11px] font-mono text-amber-300/80 mt-1">
+                      Published: {new Date(entry.publishedAt).toLocaleString("en-IN")}
                     </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-center font-mono">
+                  <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-sans">Rank / Score</div>
+                    <div className="font-bold text-xs text-amber-300 mt-0.5 truncate">
+                      #{entry.rank} · {entry.finalScore.toLocaleString()} PTS
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-sans">Season</div>
+                    <div className="font-bold text-xs text-white mt-0.5">{entry.seasonId}</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
+                    <div className="text-[10px] text-slate-400 font-sans">Status</div>
+                    <div className="font-bold text-[11px] text-emerald-300 mt-0.5 truncate">{entry.status}</div>
                   </div>
                 </div>
               </div>
-
-              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200/90 leading-relaxed">
-                <strong>Season Inscription:</strong> {hallOfFame.champion_name} ({hallOfFame.college}) is enshrined under Trophy ID {hallOfFame.trophy_id} with official accolade status: "{hallOfFame.status}".
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-center font-mono">
-                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
-                  <div className="text-[10px] text-slate-400 font-sans">Champion</div>
-                  <div className="font-bold text-xs text-amber-300 mt-0.5 truncate">{hallOfFame.champion_name}</div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
-                  <div className="text-[10px] text-slate-400 font-sans">Trophy ID</div>
-                  <div className="font-bold text-xs text-white mt-0.5">{hallOfFame.trophy_id}</div>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
-                  <div className="text-[10px] text-slate-400 font-sans">Status</div>
-                  <div className="font-bold text-[11px] text-blue-300 mt-0.5 truncate">{hallOfFame.status}</div>
-                </div>
-              </div>
-            </div>
+            ))}
 
             {/* Upcoming Season 2 Slot */}
             <div className="p-6 rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 flex flex-col items-center justify-center text-center space-y-3">
